@@ -1,0 +1,11 @@
+@MusicBox_HostAddress = http://localhost:5045
+
+GET {{MusicBox_HostAddress}}/todos/
+Accept: application/json
+
+###
+
+GET {{MusicBox_HostAddress}}/todos/1
+Accept: application/json
+
+###
