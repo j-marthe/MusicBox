@@ -1,3 +1,7 @@
 <Solution>
-  <Project Path="MusicBox/MusicBox.csproj" />
+  <Project Path="src/MusicBox.Domain/MusicBox.Domain.csproj" />
+  <Project Path="src/MusicBox.Application/MusicBox.Application.csproj" />
+  <Project Path="src/MusicBox.Infrastructure/MusicBox.Infrastructure.csproj" />
+  <Project Path="src/MusicBox.Api/MusicBox.Api.csproj" />
+  <Project Path="src/MusicBox.Worker/MusicBox.Worker.csproj" />
 </Solution>
