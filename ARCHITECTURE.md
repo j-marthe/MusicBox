@@ -325,17 +325,3 @@ MusicBox.Infrastructure
   ├─ MusicBox.Api
   └─ MusicBox.Worker
 ```
-
----
-
-## Próximos Pasos
-
-Ahora que la estructura está lista, procederemos de forma ordenada:
-
-1. **Día 1 (hoy):** ✅ Estructura de proyectos
-2. **Día 2:** Crear entidades Domain + primeros Puertos en Application
-3. **Día 3:** Implementar MongoDB en Infrastructure
-4. **Día 4:** Crear primer endpoint POST `/api/convert`
-5. ...
-
-¿Tienes dudas sobre la estructura? ¿Hay algo que no quede claro sobre por qué está organizado así?
