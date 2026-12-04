@@ -1,11 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-using MongoDB.Bson;
+﻿using MongoDB.Bson;
 using MongoDB.Driver;
 using MusicBox.Application.Repositories;
 using MusicBox.Domain.Entities;
+using MusicBox.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Text;
 
 namespace MusicBox.Infrastructure.Mongo;
 
@@ -31,5 +31,21 @@ public sealed class MongoJobRepository : IJobRepository
         return _collection.InsertOneAsync(
             document,
             cancellationToken: cancellationToken);
+    }
+
+    public async Task<Job?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var document = await _collection
+         .Find(Builders<BsonDocument>.Filter.Eq("_id", id.ToString()))
+         .FirstOrDefaultAsync(cancellationToken);
+
+        if (document == null)
+            return null;
+
+        return new Job(
+            Guid.Parse(document["_id"].AsString),
+            document["sourceUrl"].AsString,
+            Enum.Parse<JobStatus>(document["status"].AsString),
+            document["createdAtUtc"].ToUniversalTime());
     }
 }

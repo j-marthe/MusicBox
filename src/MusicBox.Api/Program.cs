@@ -5,6 +5,7 @@ using MongoDB.Driver;
 using MusicBox.Application.Features.ConvertAudio;
 using MusicBox.Application.Repositories;
 using MusicBox.Infrastructure.Mongo;
+using MusicBox.Application.Features.GetJobStatus;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +35,7 @@ builder.Services.AddSingleton<IMongoCollection<BsonDocument>>(services =>
 
 builder.Services.AddScoped<IJobRepository, MongoJobRepository>();
 builder.Services.AddScoped<CreateJobHandler>();
+builder.Services.AddScoped<GetJobStatusHandler>();
 
 var app = builder.Build();
 
@@ -60,17 +62,32 @@ app.MapPost("/api/convert", async Task<Results<Ok<ConvertResponse>, BadRequest<E
     }
 });
 
+app.MapGet("/api/jobs/{id}", async Task<Results<Ok<JobStatusResponse>, NotFound>> (
+    Guid id,
+    GetJobStatusHandler handler,
+    CancellationToken cancellationToken) =>
+{
+    var job = await handler.HandleAsync(id, cancellationToken);
+
+    if (job == null)
+        return TypedResults.NotFound();
+
+    return TypedResults.Ok(new JobStatusResponse(job.Id, job.SourceUrl, job.Status.ToString(), job.CreatedAtUtc));
+});
+
 app.Run();
 
 // --- Modelos de Petición y Respuesta ---
 public record ConvertRequest(string? SourceUrl);
 public record ConvertResponse(Guid JobId, string Status);
 public record ErrorResponse(string Error);
+public record JobStatusResponse(Guid JobId, string SourceUrl, string Status, DateTime CreatedAtUtc);
 
 // --- Contexto de Serialización JSON (al final de Program.cs) ---
 [JsonSerializable(typeof(ConvertRequest))]
 [JsonSerializable(typeof(ConvertResponse))]
 [JsonSerializable(typeof(ErrorResponse))]
+[JsonSerializable(typeof(JobStatusResponse))]
 internal partial class AppJsonSerializerContext : JsonSerializerContext
 {
 }
