@@ -1,0 +1,35 @@
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: musicbox-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - musicbox-network
+
+  api:
+    build:
+      context: .
+      dockerfile: src/MusicBox.Api/Dockerfile
+    container_name: musicbox-api
+    ports:
+      - "5092:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__MongoDb: "mongodb://admin:admin@mongodb:27017/?authSource=admin"
+    depends_on:
+      - mongodb
+    networks:
+      - musicbox-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  musicbox-network:
+    driver: bridge
