@@ -10,10 +10,12 @@ namespace MusicBox.Application.Features.ConvertAudio;
 public sealed class CreateJobHandler
 {
     private readonly IJobRepository _jobRepository;
+    private readonly IJobMessagePublisher _messagePublisher;
 
-    public CreateJobHandler(IJobRepository jobRepository)
+    public CreateJobHandler(IJobRepository jobRepository, IJobMessagePublisher messagePublisher)
     {
         _jobRepository = jobRepository;
+        _messagePublisher = messagePublisher;
     }
 
     public async Task<Job> HandleAsync(
@@ -37,7 +39,10 @@ public sealed class CreateJobHandler
 
         Job job = Job.Create(trimmedUrl);
 
+        // Guardar el trabajo en la base de datos
         await _jobRepository.SaveAsync(job, cancellationToken);
+        // Publica el mensaje del trabajo en la cola para que el worker lo procese
+        await _messagePublisher.PublishJobAsync(job.Id, job.SourceUrl, cancellationToken);
 
         return job;
     }

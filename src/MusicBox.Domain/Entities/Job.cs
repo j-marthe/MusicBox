@@ -19,5 +19,10 @@ namespace MusicBox.Domain.Entities
                 JobStatus.Pending,
                 DateTime.UtcNow);
         }
+
+        public Job WithStatus(JobStatus newStatus)
+        {
+            return this with { Status = newStatus };
+        }
     }
 }

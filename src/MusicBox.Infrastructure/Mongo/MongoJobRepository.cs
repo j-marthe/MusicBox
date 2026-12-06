@@ -36,8 +36,8 @@ public sealed class MongoJobRepository : IJobRepository
     public async Task<Job?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var document = await _collection
-         .Find(Builders<BsonDocument>.Filter.Eq("_id", id.ToString()))
-         .FirstOrDefaultAsync(cancellationToken);
+            .Find(Builders<BsonDocument>.Filter.Eq("_id", id.ToString()))
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (document == null)
             return null;
@@ -47,5 +47,17 @@ public sealed class MongoJobRepository : IJobRepository
             document["sourceUrl"].AsString,
             Enum.Parse<JobStatus>(document["status"].AsString),
             document["createdAtUtc"].ToUniversalTime());
+    }
+
+    public Task UpdateAsync(Job job, CancellationToken cancellationToken)
+    {
+        var filter = Builders<BsonDocument>.Filter.Eq("_id", job.Id.ToString());
+        var update = Builders<BsonDocument>.Update
+            .Set("status", job.Status.ToString());
+
+        return _collection.UpdateOneAsync(
+            filter,
+            update,
+            cancellationToken: cancellationToken);
     }
 }

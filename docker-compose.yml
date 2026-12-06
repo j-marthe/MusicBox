@@ -12,6 +12,25 @@ services:
     networks:
       - musicbox-network
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: musicbox-rabbitmq
+    ports:
+      - "5672:5672"      # AMQP protocol
+      - "15672:15672"    # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - musicbox-network
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
   api:
     build:
       context: .
@@ -22,13 +41,41 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__MongoDb: "mongodb://admin:admin@mongodb:27017/?authSource=admin"
+      RabbitMQ__Host: "rabbitmq"
+      RabbitMQ__Port: "5672"
+      RabbitMQ__Username: "guest"
+      RabbitMQ__Password: "guest"
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - musicbox-network
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/MusicBox.Worker/Dockerfile
+    container_name: musicbox-worker
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__MongoDb: "mongodb://admin:admin@mongodb:27017/?authSource=admin"
+      RabbitMQ__Host: "rabbitmq"
+      RabbitMQ__Port: "5672"
+      RabbitMQ__Username: "guest"
+      RabbitMQ__Password: "guest"
+    depends_on:
+      mongodb:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
     networks:
       - musicbox-network
 
 volumes:
   mongodb_data:
+  rabbitmq_data:
 
 networks:
   musicbox-network:

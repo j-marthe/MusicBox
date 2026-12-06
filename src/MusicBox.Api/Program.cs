@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Http.HttpResults;
-using System.Text.Json.Serialization;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using MusicBox.Application.Features.ConvertAudio;
-using MusicBox.Application.Repositories;
-using MusicBox.Infrastructure.Mongo;
 using MusicBox.Application.Features.GetJobStatus;
+using MusicBox.Application.Repositories;
+using MusicBox.Infrastructure.Messaging;
+using MusicBox.Infrastructure.Mongo;
+using RabbitMQ.Client;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,9 +35,26 @@ builder.Services.AddSingleton<IMongoCollection<BsonDocument>>(services =>
         .GetCollection<BsonDocument>("jobs");
 });
 
+// Configurar RabbitMQ
+var rabbitMQOptions = builder.Configuration.GetSection("RabbitMQ").Get<RabbitMQOptions>()
+    ?? throw new InvalidOperationException("Falta la configuración de RabbitMQ.");
+
+
+
 builder.Services.AddScoped<IJobRepository, MongoJobRepository>();
 builder.Services.AddScoped<CreateJobHandler>();
 builder.Services.AddScoped<GetJobStatusHandler>();
+// Configurar RabbitMQ
+builder.Services.AddSingleton(rabbitMQOptions);
+builder.Services.AddSingleton(new RabbitMQConnectionFactory(rabbitMQOptions));
+builder.Services.AddSingleton<IConnection>(services =>
+{
+    var factory = services.GetRequiredService<RabbitMQConnectionFactory>();
+    return factory.CreateConnection();
+});
+
+builder.Services.AddScoped<IJobMessagePublisher, RabbitMQJobPublisher>();
+
 
 var app = builder.Build();
 

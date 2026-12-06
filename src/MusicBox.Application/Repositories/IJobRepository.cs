@@ -10,5 +10,6 @@ namespace MusicBox.Application.Repositories
     {
         Task SaveAsync(Job job, CancellationToken cancellationToken);
         Task<Job?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+        Task UpdateAsync(Job job, CancellationToken cancellationToken);
     }
 }
