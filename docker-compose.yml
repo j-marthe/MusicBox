@@ -52,7 +52,7 @@ services:
       rabbitmq:
         condition: service_healthy
     volumes:
-      - shared_output:/shared/output
+      - "${USERPROFILE}/Downloads/MusicBox/output:/shared/output"
     networks:
       - musicbox-network
 
@@ -76,16 +76,14 @@ services:
       rabbitmq:
         condition: service_healthy
     volumes:
-      - shared_temp:/shared/temp
-      - shared_output:/shared/output
+      - "${USERPROFILE}/Downloads/MusicBox/temp:/shared/temp"
+      - "${USERPROFILE}/Downloads/MusicBox/output:/shared/output"
     networks:
       - musicbox-network
 
 volumes:
   mongodb_data:
   rabbitmq_data:
-  shared_temp:
-  shared_output:
 
 networks:
   musicbox-network:

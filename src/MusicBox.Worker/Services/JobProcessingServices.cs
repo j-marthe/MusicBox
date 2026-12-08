@@ -65,6 +65,7 @@ public sealed class JobProcessingService : IDisposable
     private async Task OnMessageReceivedAsync(object sender, BasicDeliverEventArgs ea)
     {
         string? rawDownloadedFile = null;
+        Guid? jobId = null;
 
         try
         {
@@ -78,6 +79,7 @@ public sealed class JobProcessingService : IDisposable
                 return;
             }
 
+            jobId = message.JobId;
             Console.WriteLine($"[PROCESS] Iniciando trabajo: {message.JobId}");
 
             // 1. Actualizar estado a Processing
@@ -108,7 +110,27 @@ public sealed class JobProcessingService : IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[EXCEPTION] Error procesando mensaje: {ex.Message}");
-            // Evita bucle infinito si es un error de validación/enlace roto, o reencola según tu política
+            Console.WriteLine($"[STACKTRACE] {ex.StackTrace}");
+
+            // Marcar el trabajo como Failed
+            if (jobId.HasValue)
+            {
+                try
+                {
+                    var job = await _jobRepository.GetByIdAsync(jobId.Value, CancellationToken.None);
+                    if (job != null)
+                    {
+                        await _jobRepository.UpdateAsync(job.WithStatus(JobStatus.Failed), CancellationToken.None);
+                        Console.WriteLine($"[FAILED] Trabajo marcado como Failed: {jobId.Value}");
+                    }
+                }
+                catch (Exception updateEx)
+                {
+                    Console.WriteLine($"[ERROR] No se pudo marcar como Failed: {updateEx.Message}");
+                }
+            }
+
+            // No reencolar el mensaje (requeue: false) para evitar bucle infinito
             _channel?.BasicNack(ea.DeliveryTag, false, requeue: false);
         }
         finally

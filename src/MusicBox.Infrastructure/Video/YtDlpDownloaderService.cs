@@ -11,7 +11,7 @@ namespace MusicBox.Infrastructure.Video
     {
         private readonly string _ytDlpPath;
 
-        public YtDlpDownloaderService(string ytDlpPath = "/usr/local/bin/yt-dlp")
+        public YtDlpDownloaderService(string ytDlpPath = "/usr/bin/yt-dlp")
         {
             _ytDlpPath = ytDlpPath;
         }
