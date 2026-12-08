@@ -45,11 +45,14 @@ services:
       RabbitMQ__Port: "5672"
       RabbitMQ__Username: "guest"
       RabbitMQ__Password: "guest"
+      OUTPUT_FOLDER: "/shared/output"
     depends_on:
       mongodb:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - shared_output:/shared/output
     networks:
       - musicbox-network
 
@@ -65,17 +68,24 @@ services:
       RabbitMQ__Port: "5672"
       RabbitMQ__Username: "guest"
       RabbitMQ__Password: "guest"
+      TEMP_FOLDER: "/shared/temp"
+      OUTPUT_FOLDER: "/shared/output"
     depends_on:
       mongodb:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - shared_temp:/shared/temp
+      - shared_output:/shared/output
     networks:
       - musicbox-network
 
 volumes:
   mongodb_data:
   rabbitmq_data:
+  shared_temp:
+  shared_output:
 
 networks:
   musicbox-network:

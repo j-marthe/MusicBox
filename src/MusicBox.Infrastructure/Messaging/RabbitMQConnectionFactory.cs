@@ -26,7 +26,8 @@ namespace MusicBox.Infrastructure.Messaging
                 UserName = _options.Username,
                 Password = _options.Password,
                 AutomaticRecoveryEnabled = true,
-                NetworkRecoveryInterval = TimeSpan.FromSeconds(10)
+                NetworkRecoveryInterval = TimeSpan.FromSeconds(10),
+                DispatchConsumersAsync = true
             };
 
             return factory.CreateConnection();

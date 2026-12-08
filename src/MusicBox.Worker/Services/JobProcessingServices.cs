@@ -12,12 +12,20 @@ public sealed class JobProcessingService : IDisposable
     private readonly IConnection _connection;
     private readonly IJobRepository _jobRepository;
     private readonly string _queueName;
+    private readonly string _tempFolder;
+    private readonly string _outputFolder;
     private IModel? _channel;
+    private readonly IVideoDownloaderService _downloaderService;
+    private readonly IAudioConverterService _converterService;
 
-    public JobProcessingService(IConnection connection, IJobRepository jobRepository, string queueName = "music-box-jobs")
+    public JobProcessingService(IConnection connection, IJobRepository jobRepository, IVideoDownloaderService downloaderService, IAudioConverterService converterService, string tempFolder, string outputFolder, string queueName = "music-box-jobs")
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
         _jobRepository = jobRepository ?? throw new ArgumentNullException(nameof(jobRepository));
+        _downloaderService = downloaderService ?? throw new ArgumentNullException(nameof(downloaderService));
+        _converterService = converterService ?? throw new ArgumentNullException(nameof(converterService));
+        _tempFolder = tempFolder ?? throw new ArgumentNullException(nameof(tempFolder));
+        _outputFolder = outputFolder ?? throw new ArgumentNullException(nameof(outputFolder));
         _queueName = queueName;
     }
 
@@ -26,74 +34,19 @@ public sealed class JobProcessingService : IDisposable
         try
         {
             _channel = _connection.CreateModel();
-            Console.WriteLine("[DEBUG] Canal creado");
-
             _channel.QueueDeclare(
                 queue: _queueName,
                 durable: true,
                 exclusive: false,
                 autoDelete: false,
                 arguments: null);
-            Console.WriteLine("[DEBUG] Cola declarada");
 
             _channel.BasicQos(0, 1, false);
-            Console.WriteLine("[DEBUG] QoS configurado");
 
-            var consumer = new EventingBasicConsumer(_channel);
-            Console.WriteLine("[DEBUG] Consumer creado");
+            // Usamos AsyncEventingBasicConsumer para soportar async/await nativo
+            var consumer = new AsyncEventingBasicConsumer(_channel);
+            consumer.Received += OnMessageReceivedAsync;
 
-            consumer.Received += (ch, ea) =>
-            {
-                Console.WriteLine("[HANDLER DISPATCH] Mensaje disparado!");
-                try
-                {
-                    byte[] messageBody = ea.Body.ToArray();
-                    string messageText = Encoding.UTF8.GetString(messageBody);
-                    Console.WriteLine($"[MESSAGE] Contenido: {messageText}");
-
-                    var message = JsonSerializer.Deserialize<JobMessage>(messageText);
-
-                    if (message == null)
-                    {
-                        Console.WriteLine("[ERROR] Mensaje JSON nulo");
-                        _channel?.BasicNack(ea.DeliveryTag, false, false);
-                        return;
-                    }
-
-                    Console.WriteLine($"[PROCESS] Procesando trabajo: {message.JobId}");
-
-                    // Cambiar a Processing
-                    var job = _jobRepository.GetByIdAsync(message.JobId, CancellationToken.None).Result;
-                    if (job != null)
-                    {
-                        _jobRepository.UpdateAsync(job.WithStatus(JobStatus.Processing), CancellationToken.None).Wait();
-                        Console.WriteLine($"[STATE] Cambiado a Processing: {message.JobId}");
-                    }
-
-                    // Simular procesamiento
-                    System.Threading.Thread.Sleep(2000);
-                    Console.WriteLine($"[DONE] Procesamiento completado");
-
-                    // Cambiar a Completed
-                    job = _jobRepository.GetByIdAsync(message.JobId, CancellationToken.None).Result;
-                    if (job != null)
-                    {
-                        _jobRepository.UpdateAsync(job.WithStatus(JobStatus.Completed), CancellationToken.None).Wait();
-                        Console.WriteLine($"[STATE] Cambiado a Completed: {message.JobId}");
-                    }
-
-                    _channel?.BasicAck(ea.DeliveryTag, false);
-                    Console.WriteLine($"[ACK] Mensaje confirmado: {message.JobId}");
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[EXCEPTION] Error en handler: {ex.Message}");
-                    Console.WriteLine($"[STACKTRACE] {ex.StackTrace}");
-                    _channel?.BasicNack(ea.DeliveryTag, false, true);
-                }
-            };
-
-            Console.WriteLine("[DEBUG] Registrando consumer con BasicConsume...");
             _channel.BasicConsume(
                 queue: _queueName,
                 autoAck: false,
@@ -105,8 +58,66 @@ public sealed class JobProcessingService : IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[FATAL] Error en Start: {ex.Message}");
-            Console.WriteLine($"[STACKTRACE] {ex.StackTrace}");
             throw;
+        }
+    }
+
+    private async Task OnMessageReceivedAsync(object sender, BasicDeliverEventArgs ea)
+    {
+        string? rawDownloadedFile = null;
+
+        try
+        {
+            string messageText = Encoding.UTF8.GetString(ea.Body.ToArray());
+            var message = JsonSerializer.Deserialize<JobMessage>(messageText);
+
+            if (message == null)
+            {
+                Console.WriteLine("[ERROR] Mensaje JSON nulo");
+                _channel?.BasicNack(ea.DeliveryTag, false, false);
+                return;
+            }
+
+            Console.WriteLine($"[PROCESS] Iniciando trabajo: {message.JobId}");
+
+            // 1. Actualizar estado a Processing
+            var job = await _jobRepository.GetByIdAsync(message.JobId, CancellationToken.None);
+            if (job != null)
+            {
+                await _jobRepository.UpdateAsync(job.WithStatus(JobStatus.Processing), CancellationToken.None);
+            }
+
+            // 2. Paso 1: Descargar archivo bruto
+            Console.WriteLine($"[DOWNLOAD] Descargando desde {message.SourceUrl}...");
+            rawDownloadedFile = await _downloaderService.DownloadAsync(message.SourceUrl, _tempFolder, message.JobId);
+
+            // 3. Paso 2: Convertir a MP3
+            Console.WriteLine($"[CONVERT] Convirtiendo {rawDownloadedFile} a MP3...");
+            string mp3FilePath = await _converterService.ConvertToMp3Async(rawDownloadedFile, _outputFolder, message.JobId);
+
+            // 4. Actualizar estado a Completed
+            job = await _jobRepository.GetByIdAsync(message.JobId, CancellationToken.None);
+            if (job != null)
+            {
+                await _jobRepository.UpdateAsync(job.WithStatus(JobStatus.Completed), CancellationToken.None);
+            }
+
+            _channel?.BasicAck(ea.DeliveryTag, false);
+            Console.WriteLine($"[ACK] Trabajo completado: {message.JobId} -> {mp3FilePath}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[EXCEPTION] Error procesando mensaje: {ex.Message}");
+            // Evita bucle infinito si es un error de validación/enlace roto, o reencola según tu política
+            _channel?.BasicNack(ea.DeliveryTag, false, requeue: false);
+        }
+        finally
+        {
+            // 5. Limpieza del archivo temporal crudo para no llenar el disco del contenedor
+            if (!string.IsNullOrEmpty(rawDownloadedFile) && File.Exists(rawDownloadedFile))
+            {
+                try { File.Delete(rawDownloadedFile); } catch { /* Ignorar error de borrado */ }
+            }
         }
     }
 
